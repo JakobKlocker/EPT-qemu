@@ -790,3 +790,13 @@ void hmp_gpa2hpa(Monitor *mon, const QDict *qdict)
     memory_region_unref(mr);
 }
 #endif
+
+void hmp_ept_break(Monitor *mon, const QDict *qdict)
+{
+    const char *addr_str = qdict_get_str(qdict, "addr");
+    uint64_t addr = strtoull(addr_str, NULL, 0);
+
+    monitor_printf(mon,
+        "EPT BREAK COMMAND RECEIVED: 0x%lx\n",
+        addr);
+}

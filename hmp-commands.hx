@@ -1867,3 +1867,16 @@ SRST
   List event channels in the guest
 ERST
 #endif
+
+{
+    .name       = "ept_break",
+    .args_type  = "addr:s",
+    .params     = "addr",
+    .help       = "Test EPT break command",
+    .cmd        = hmp_ept_break,
+},
+
+SRST
+``ept_break`` *addr*
+  set ept breakpoint
+ERST
