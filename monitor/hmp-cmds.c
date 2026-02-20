@@ -35,6 +35,7 @@
 #include "system/memory.h"
 #include "system/system.h"
 #include "disas/disas.h"
+#include "system/kvm.h"
 
 bool hmp_handle_error(Monitor *mon, Error *err)
 {
@@ -791,12 +792,50 @@ void hmp_gpa2hpa(Monitor *mon, const QDict *qdict)
 }
 #endif
 
+#include "qemu/osdep.h"
+#include <sys/ioctl.h>  /* For _IOW */
+
+/* Manually define the KVMIO magic number since we aren't including linux/kvm.h */
+#ifndef KVMIO
+#define KVMIO 0xAE
+#endif
+
+/* Your custom IOCTL */
+#ifndef KVM_SET_EPT_HOOK
+#define KVM_SET_EPT_HOOK _IOW(KVMIO, 0xf0, uint64_t)
+#endif
+
+struct CPUState; 
+int kvm_vcpu_ioctl(CPUState *cpu, int type, ...);
+
 void hmp_ept_break(Monitor *mon, const QDict *qdict)
 {
     const char *addr_str = qdict_get_str(qdict, "addr");
     uint64_t addr = strtoull(addr_str, NULL, 0);
 
-    monitor_printf(mon,
-        "EPT BREAK COMMAND RECEIVED: 0x%lx\n",
-        addr);
+    // 1. Get the "current" CPU being looked at in the monitor
+    // This is usually vCPU 0 unless you've changed it with the 'cpu' command
+    CPUState *cs = mon_get_cpu(mon);
+    
+    if (!cs) {
+        monitor_printf(mon, "Error: Could not find a valid vCPU\n");
+        return;
+    }
+
+    monitor_printf(mon, "Setting EPT hook for GVA: 0x%lx on vCPU %d\n", 
+                   addr, cs->cpu_index);
+
+    // 2. Call the vCPU-level ioctl
+    // This goes straight to your kvm_arch_vcpu_ioctl in x86.c
+    int ret = kvm_vcpu_ioctl(cs, KVM_SET_EPT_HOOK, &addr);
+
+    if (ret < 0) {
+        if (ret == -EAGAIN) {
+            monitor_printf(mon, "Error: target_cr3 not set in KVM yet. Run the target in guest first!\n");
+        } else {
+            monitor_printf(mon, "Error: KVM_SET_EPT_HOOK failed with error code %d\n", ret);
+        }
+    } else {
+        monitor_printf(mon, "Successfully requested EPT hook in KVM.\n");
+    }
 }
